@@ -32,6 +32,7 @@ import com.teragrep.lsh_01.pool.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.net.ssl.SSLException;
 import java.io.IOException;
 import java.util.Map;
 
@@ -56,6 +57,7 @@ public class Main {
         InternalEndpointUrlConfig internalEndpointUrlConfig = new InternalEndpointUrlConfig();
         LookupConfig lookupConfig = new LookupConfig();
         MetricsConfig metricsConfig = new MetricsConfig();
+        TLSConfig tlsConfig = new TLSConfig();
         try {
             nettyConfig.validate();
             relpConfig.validate();
@@ -88,14 +90,22 @@ public class Main {
                 new ConversionFactory(propsMap, pool, securityConfig, basicAuthentication, lookupConfig).conversion(),
                 metricRegistry
         );
-
         try (
                 HttpServer server = new MetricHttpServer(
-                        new NettyHttpServer(nettyConfig, conversion, null, 200, internalEndpointUrlConfig),
+                        new NettyHttpServer(
+                                nettyConfig,
+                                conversion,
+                                tlsConfig.httpTransport(),
+                                200,
+                                internalEndpointUrlConfig
+                        ),
                         report
                 )
         ) {
             server.run();
+        }
+        catch (SSLException sslException) {
+            throw new IllegalStateException("Failed to create TLS connection!", sslException);
         }
         catch (IOException e) {
             throw new IllegalArgumentException("Failed to close the server: " + e.getMessage());
